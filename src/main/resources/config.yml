@@ -1,7 +1,7 @@
 # ChatPlus
 # Used for update checks.
 # Do not change unless you know what you are doing.
-config-version: 9
+config-version: 11
 
 defaults:
   # Initial mode for players without saved preferences.
@@ -20,6 +20,12 @@ mentions:
   case-sensitive: false
   # Also treat the bare player name as a mention.
   match-without-prefix: false
+  highlight:
+    # Highlights @PlayerName in rendered chat and attaches the same hover/click
+    # behavior used by player names. Item/inventory share hovers are preserved.
+    enabled: true
+    # Available placeholders include the same player hover placeholders as chat.player-hover.
+    format: "&#FEE75C@{username}"
 
 chat:
   # Let ChatPlus own final public chat rendering. Disable EssentialsXChat or any other
@@ -62,15 +68,24 @@ chat:
 
   player-hover:
     enabled: true
+    # Available placeholders include:
+    # {username}, {display_name}, {primary_group}, {world}, {gamemode},
+    # {health}, {max_health}, {food}, {level}, {ping}, {online}, {max_players}.
+    # Location placeholders {x}, {y}, {z}, and {location} are available but
+    # intentionally not shown by default on survival servers.
     lines:
       - "&7Player: &f{username}"
       - "&7Group: &f{primary_group}"
       - "&7World: &f{world}"
+      - "&7HP: &f{health}/{max_health} &8| &7Food: &f{food}/20"
+      - "&7Level: &f{level} &8| &7Ping: &f{ping}ms"
 
   player-click:
     # none, suggest, run, or copy.
     action: "suggest"
     value: "/msg {username} "
+    # Lets players shift-click a chat name to insert the username into their chat box.
+    shift-click-insertion: true
 
 item-share:
   # Allows players to type item placeholders such as [item] in public chat.
@@ -237,3 +252,12 @@ messages:
   settings-reset: "&7Chat preferences reset."
   mentions-on: "&7Mentions are &#57F287enabled&7."
   mentions-off: "&7Mentions are &#ED4245disabled&7."
+
+clear-chat:
+  # Number of blank lines sent to each online player when /clearchat is used.
+  # Clamped between 20 and 500.
+  blank-lines: 120
+  # Set either message to "" to hide it.
+  # Available placeholders: {sender}, {count}
+  broadcast-message: "&7Chat was cleared by &f{sender}&7."
+  sender-message: "&7Cleared chat for &f{count} &7online players."

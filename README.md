@@ -22,9 +22,8 @@ Use it when you want chat toggle, quiet mode, focus mode, mention passthrough, a
 
 ## Requirements
 
-- Paper with modern chat support
-- API target: Paper `1.18.2`
-- Java `17+`
+- Paper `26.2+`
+- Java `25+`
 - Maven
 
 Paper is the supported target. Bukkit-based servers may load the legacy listener, but Paper gives the most reliable per-recipient filtering.
@@ -87,13 +86,17 @@ chatplus.enderchest - use [enderchest], [ender], and [ec], default true
 
 ## Interactive Sharing
 
-Players can type `[item]`, `[i]`, or `[hand]` in public chat to show the item in their main hand. `[offhand]` and `[off]` show the off hand item. On Paper modern chat, the replacement is an interactive component with the real Minecraft item hover tooltip, including custom names, lore, enchantments, and NBT supplied by Paper. Legacy chat falls back to a plain item name.
+Player names rendered through ChatPlus support configurable hover lines, click actions, and shift-click username insertion. The default hover shows the username, primary group, world, HP, hunger, XP level, and ping; the default click action suggests `/msg <player>`. Hover templates can also use `{online}`, `{max_players}`, `{gamemode}`, and opt-in location placeholders `{x}`, `{y}`, `{z}`, and `{location}`.
 
-Item display formats support `{name}` and `{plain_item}` for a clean text name such as `Emerald Block`, while keeping the real item hover tooltip attached to the rendered replacement. `{item}` remains available for the raw Paper item display component.
+Mentions such as `@PlayerName` can be highlighted in chat and use the same hover/click behavior as player names. Item and inventory share components keep their own hover and click metadata.
+
+Players can type `[item]`, `[i]`, or `[hand]` in public chat to show the item in their main hand. `[offhand]` and `[off]` show the off hand item. On Paper modern chat, the rendered item is an interactive component with the real Minecraft item hover tooltip, including custom names, lore, enchantments, and NBT supplied by Paper. Legacy chat falls back to a plain item name.
+
+Item display formats support `{name}` and `{plain_item}` for a clean text name such as `Emerald Block`, while keeping the real item hover tooltip attached to the rendered text. `{item}` remains available for the raw Paper item display component.
 
 Players can also type `[inventory]` or `[inv]` to share a clickable, read-only inventory snapshot, and `[enderchest]`, `[ender]`, or `[ec]` to share a clickable ender chest snapshot. Snapshots expire automatically and cannot be edited by viewers.
 
-The feature is controlled by `item-share`, `inventory-share`, and `ender-chest-share` in `config.yml`: placeholders, cooldowns, max replacements per message, permissions, display format, Discord fallback text, click behavior, snapshot expiry, and failure messages are configurable.
+The feature is controlled by `item-share`, `inventory-share`, and `ender-chest-share` in `config.yml`: placeholders, cooldowns, per-message limits, permissions, display format, Discord fallback text, click behavior, snapshot expiry, and failure messages are configurable.
 
 ## Java API
 

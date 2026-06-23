@@ -27,6 +27,7 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
+import org.bukkit.block.ShulkerBox;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
@@ -39,6 +40,7 @@ import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.BlockStateMeta;
 import org.bukkit.inventory.meta.Damageable;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -46,6 +48,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 public final class ItemShareService implements CommandExecutor, Listener {
     private static final long SNAPSHOT_TIMEOUT_SECONDS = 2L;
     private static final int INVENTORY_VIEW_SIZE = 54;
+    private static final int SHULKER_VIEW_SIZE = 27;
     private static final int SUMMARY_LIMIT = 6;
 
     private final JavaPlugin plugin;
@@ -178,13 +181,13 @@ public final class ItemShareService implements CommandExecutor, Listener {
             snapshots.remove(id);
             sendFailure(player, snapshot == null
                     ? "&#ED4245That shared inventory expired."
-                    : viewSettings(snapshot.kind()).expiredMessage());
+                    : snapshot.expiredMessage());
             return;
         }
 
         SharedInventoryHolder holder = new SharedInventoryHolder(id);
         Inventory inventory = Bukkit.createInventory(holder, snapshot.contents().length,
-                Text.component(renderViewPlaceholders(viewSettings(snapshot.kind()).title(), snapshot)));
+                Text.component(renderViewPlaceholders(snapshot.title(), snapshot)));
         holder.inventory(inventory);
         for (int slot = 0; slot < snapshot.contents().length; slot++) {
             ItemStack item = snapshot.contents()[slot];
@@ -270,15 +273,19 @@ public final class ItemShareService implements CommandExecutor, Listener {
 
     private SnapshotData snapshotNow(Player sender, List<Occurrence> occurrences, boolean storeViews) {
         EnumMap<SharedHand, ItemStack> items = new EnumMap<>(SharedHand.class);
+        EnumMap<SharedHand, ViewSnapshot> shulkerViews = new EnumMap<>(SharedHand.class);
         EnumMap<ShareKind, ViewSnapshot> views = new EnumMap<>(ShareKind.class);
         for (Occurrence occurrence : occurrences) {
             if (occurrence.kind() == ShareKind.ITEM) {
-                items.computeIfAbsent(occurrence.hand(), hand -> cloneItem(sender, hand));
+                ItemStack item = items.computeIfAbsent(occurrence.hand(), hand -> cloneItem(sender, hand));
+                if (storeViews) {
+                    shulkerViews.computeIfAbsent(occurrence.hand(), hand -> snapshotShulker(sender, item));
+                }
                 continue;
             }
             views.computeIfAbsent(occurrence.kind(), kind -> snapshotView(sender, kind, storeViews));
         }
-        return new SnapshotData(items, views);
+        return new SnapshotData(items, shulkerViews, views);
     }
 
     private ItemStack cloneItem(Player sender, SharedHand hand) {
@@ -289,12 +296,34 @@ public final class ItemShareService implements CommandExecutor, Listener {
     }
 
     private ViewSnapshot snapshotView(Player sender, ShareKind kind, boolean storeViews) {
-        long expiresAt = System.currentTimeMillis() + viewSettings(kind).expiresMillis();
+        ViewShareSettings settings = viewSettings(kind);
+        long expiresAt = System.currentTimeMillis() + settings.expiresMillis();
         String id = storeViews ? newSnapshotId() : "";
         ItemStack[] contents = kind == ShareKind.INVENTORY
                 ? inventoryContents(sender)
                 : cloneContents(sender.getEnderChest().getContents(), 27);
-        return new ViewSnapshot(id, sender.getUniqueId(), sender.getName(), kind, contents, expiresAt);
+        return new ViewSnapshot(id, sender.getUniqueId(), sender.getName(), kind,
+                settings.label(), settings.title(), settings.expiredMessage(), contents, expiresAt);
+    }
+
+    private ViewSnapshot snapshotShulker(Player sender, ItemStack item) {
+        ItemStack[] contents = shulkerContents(item);
+        if (contents == null || countFilledSlots(contents) == 0) {
+            return null;
+        }
+        long expiresAt = System.currentTimeMillis() + config.inventoryShare().expiresMillis();
+        String label = itemName(item);
+        return new ViewSnapshot(newSnapshotId(), sender.getUniqueId(), sender.getName(), ShareKind.SHULKER,
+                label, "&#b642ff{label} Contents", "&#ED4245That shared shulker box expired.",
+                contents, expiresAt);
+    }
+
+    private ItemStack[] shulkerContents(ItemStack item) {
+        if (!isShulkerBox(item) || !item.hasItemMeta() || !(item.getItemMeta() instanceof BlockStateMeta meta)
+                || !meta.hasBlockState() || !(meta.getBlockState() instanceof ShulkerBox shulkerBox)) {
+            return null;
+        }
+        return cloneContents(shulkerBox.getSnapshotInventory().getContents(), SHULKER_VIEW_SIZE);
     }
 
     private ItemStack[] inventoryContents(Player sender) {
@@ -336,6 +365,9 @@ public final class ItemShareService implements CommandExecutor, Listener {
         snapshotData.views().values().stream()
                 .filter(snapshot -> !snapshot.id().isBlank())
                 .forEach(snapshot -> snapshots.put(snapshot.id(), snapshot));
+        snapshotData.shulkerViews().values().stream()
+                .filter(snapshot -> snapshot != null && !snapshot.id().isBlank())
+                .forEach(snapshot -> snapshots.put(snapshot.id(), snapshot));
     }
 
     private void cleanupSnapshots() {
@@ -371,7 +403,8 @@ public final class ItemShareService implements CommandExecutor, Listener {
 
             if (occurrence.kind() == ShareKind.ITEM) {
                 ItemStack item = snapshotData.items().get(occurrence.hand());
-                component = component.append(renderItemComponent(item, occurrence.placeholder()));
+                component = component.append(renderItemComponent(item, occurrence.placeholder(),
+                        snapshotData.shulkerViews().get(occurrence.hand())));
                 plain.append(renderPlainItem(item, occurrence.placeholder()));
             } else {
                 ViewSnapshot snapshot = snapshotData.views().get(occurrence.kind());
@@ -440,7 +473,7 @@ public final class ItemShareService implements CommandExecutor, Listener {
         );
     }
 
-    private Component renderItemComponent(ItemStack item, String placeholder) {
+    private Component renderItemComponent(ItemStack item, String placeholder, ViewSnapshot shulkerSnapshot) {
         ItemShareSettings settings = config.itemShare();
         Component displayName = itemNameComponent(item);
         String plainName = itemName(item);
@@ -448,7 +481,7 @@ public final class ItemShareService implements CommandExecutor, Listener {
         String template = itemTextPlaceholders(settings.displayFormat(), item, plainName, amount, placeholder);
         HoverEvent<?> hover = itemHover(item, plainName, amount, settings);
 
-        return renderTemplateWithItem(template, displayName, plainName, hover, settings);
+        return renderTemplateWithItem(template, displayName, plainName, hover, settings, shulkerSnapshot);
     }
 
     private Component renderViewComponent(ViewSnapshot snapshot, String placeholder) {
@@ -467,26 +500,37 @@ public final class ItemShareService implements CommandExecutor, Listener {
             Component itemName,
             String plainName,
             HoverEvent<?> hover,
-            ItemShareSettings settings
+            ItemShareSettings settings,
+            ViewSnapshot shulkerSnapshot
     ) {
         Component component = Component.empty();
         int cursor = 0;
         int index = template.indexOf("{item}");
         while (index >= 0) {
-            component = component.append(itemInteractive(Text.component(template.substring(cursor, index)), hover, plainName, settings));
-            component = component.append(itemInteractive(itemName, hover, plainName, settings));
+            component = component.append(itemInteractive(Text.component(template.substring(cursor, index)),
+                    hover, plainName, settings, shulkerSnapshot));
+            component = component.append(itemInteractive(itemName, hover, plainName, settings, shulkerSnapshot));
             cursor = index + "{item}".length();
             index = template.indexOf("{item}", cursor);
         }
-        return component.append(itemInteractive(Text.component(template.substring(cursor)), hover, plainName, settings));
+        return component.append(itemInteractive(Text.component(template.substring(cursor)),
+                hover, plainName, settings, shulkerSnapshot));
     }
 
-    private Component itemInteractive(Component component, HoverEvent<?> hover, String plainName, ItemShareSettings settings) {
+    private Component itemInteractive(
+            Component component,
+            HoverEvent<?> hover,
+            String plainName,
+            ItemShareSettings settings,
+            ViewSnapshot shulkerSnapshot
+    ) {
         Component interactive = component.hoverEvent(hover);
         if (settings.shiftClickInsertion()) {
             interactive = interactive.insertion(plainName);
         }
-        if (settings.clickAction() == ItemClickAction.SUGGEST) {
+        if (shulkerSnapshot != null && !shulkerSnapshot.id().isBlank()) {
+            interactive = interactive.clickEvent(ClickEvent.runCommand("/chatplusview " + shulkerSnapshot.id()));
+        } else if (settings.clickAction() == ItemClickAction.SUGGEST) {
             interactive = interactive.clickEvent(ClickEvent.suggestCommand(plainName));
         } else if (settings.clickAction() == ItemClickAction.COPY) {
             interactive = interactive.clickEvent(ClickEvent.copyToClipboard(plainName));
@@ -496,7 +540,7 @@ public final class ItemShareService implements CommandExecutor, Listener {
         }
         List<Component> children = new ArrayList<>();
         for (Component child : interactive.children()) {
-            children.add(itemInteractive(child, hover, plainName, settings));
+            children.add(itemInteractive(child, hover, plainName, settings, shulkerSnapshot));
         }
         return interactive.children(children);
     }
@@ -645,7 +689,7 @@ public final class ItemShareService implements CommandExecutor, Listener {
     private String renderViewPlaceholders(String template, ViewSnapshot snapshot) {
         return template.replace("{player}", snapshot.ownerName())
                 .replace("{uuid}", snapshot.ownerUuid().toString())
-                .replace("{label}", viewSettings(snapshot.kind()).label())
+                .replace("{label}", snapshot.label())
                 .replace("{type}", snapshot.kind().key())
                 .replace("{count}", Integer.toString(snapshot.filledSlots()))
                 .replace("{summary}", snapshot.summary())
@@ -745,6 +789,20 @@ public final class ItemShareService implements CommandExecutor, Listener {
         return item == null || item.getType() == Material.AIR || item.getType().isAir() || item.getAmount() <= 0;
     }
 
+    private boolean isShulkerBox(ItemStack item) {
+        return !isEmpty(item) && item.getType().name().endsWith("SHULKER_BOX");
+    }
+
+    private static int countFilledSlots(ItemStack[] contents) {
+        int count = 0;
+        for (ItemStack item : contents) {
+            if (item != null && item.getType() != Material.AIR && !item.getType().isAir() && item.getAmount() > 0) {
+                count++;
+            }
+        }
+        return count;
+    }
+
     private ViewShareSettings viewSettings(ShareKind kind) {
         return kind == ShareKind.ENDER_CHEST ? config.enderChestShare() : config.inventoryShare();
     }
@@ -757,7 +815,8 @@ public final class ItemShareService implements CommandExecutor, Listener {
     private enum ShareKind {
         ITEM("item"),
         INVENTORY("inventory"),
-        ENDER_CHEST("ender-chest");
+        ENDER_CHEST("ender-chest"),
+        SHULKER("shulker");
 
         private final String key;
 
@@ -776,7 +835,11 @@ public final class ItemShareService implements CommandExecutor, Listener {
     private record Occurrence(int start, int end, String placeholder, ShareKind kind, SharedHand hand) {
     }
 
-    private record SnapshotData(EnumMap<SharedHand, ItemStack> items, EnumMap<ShareKind, ViewSnapshot> views) {
+    private record SnapshotData(
+            EnumMap<SharedHand, ItemStack> items,
+            EnumMap<SharedHand, ViewSnapshot> shulkerViews,
+            EnumMap<ShareKind, ViewSnapshot> views
+    ) {
     }
 
     private record RenderedMessage(Component component, String plainMessage) {
@@ -787,6 +850,9 @@ public final class ItemShareService implements CommandExecutor, Listener {
             UUID ownerUuid,
             String ownerName,
             ShareKind kind,
+            String label,
+            String title,
+            String expiredMessage,
             ItemStack[] contents,
             long expiresAtMillis
     ) {
@@ -795,13 +861,7 @@ public final class ItemShareService implements CommandExecutor, Listener {
         }
 
         private int filledSlots() {
-            int count = 0;
-            for (ItemStack item : contents) {
-                if (item != null && item.getType() != Material.AIR && !item.getType().isAir() && item.getAmount() > 0) {
-                    count++;
-                }
-            }
-            return count;
+            return countFilledSlots(contents);
         }
 
         private String summary() {

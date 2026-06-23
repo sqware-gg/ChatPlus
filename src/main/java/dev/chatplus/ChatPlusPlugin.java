@@ -8,6 +8,7 @@ import dev.chatplus.chat.LegacyChatListener;
 import dev.chatplus.chat.NotificationService;
 import dev.chatplus.command.ChatAdminCommand;
 import dev.chatplus.command.ChatCommand;
+import dev.chatplus.command.ClearChatCommand;
 import dev.chatplus.config.ChatPlusConfig;
 import dev.chatplus.config.ConfigReferenceWriter;
 import dev.chatplus.settings.PlayerSettingsStore;
@@ -33,7 +34,9 @@ public final class ChatPlusPlugin extends JavaPlugin {
         ChatPlusApi.register(notificationService, itemShareService);
 
         boolean modernChat = registerPaperChatListener(filterService, itemShareService, renderService);
-        getServer().getPluginManager().registerEvents(new LegacyChatListener(filterService, itemShareService, modernChat), this);
+        if (!modernChat) {
+            getServer().getPluginManager().registerEvents(new LegacyChatListener(filterService, itemShareService, false), this);
+        }
         getServer().getPluginManager().registerEvents(itemShareService, this);
         PluginCommand viewCommand = getCommand("chatplusview");
         if (viewCommand != null) {
@@ -52,6 +55,12 @@ public final class ChatPlusPlugin extends JavaPlugin {
         if (admin != null) {
             admin.setExecutor(adminCommand);
             admin.setTabCompleter(adminCommand);
+        }
+
+        ClearChatCommand clearChatCommand = new ClearChatCommand(chatConfig);
+        PluginCommand clearChat = getCommand("clearchat");
+        if (clearChat != null) {
+            clearChat.setExecutor(clearChatCommand);
         }
     }
 

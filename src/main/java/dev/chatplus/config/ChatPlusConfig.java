@@ -23,6 +23,8 @@ public final class ChatPlusConfig {
     private String mentionPrefix;
     private boolean mentionCaseSensitive;
     private boolean mentionMatchWithoutPrefix;
+    private boolean mentionHighlightEnabled;
+    private String mentionHighlightFormat;
     private ChatFormatSettings chatFormat;
     private EnumMap<ChatMode, EnumSet<ChatCategory>> modeDefaults;
     private String notificationFormat;
@@ -35,6 +37,9 @@ public final class ChatPlusConfig {
     private String settingsResetMessage;
     private String mentionsOnMessage;
     private String mentionsOffMessage;
+    private int clearChatBlankLines;
+    private String clearChatBroadcastMessage;
+    private String clearChatSenderMessage;
     private ItemShareSettings itemShare;
     private ViewShareSettings inventoryShare;
     private ViewShareSettings enderChestShare;
@@ -57,6 +62,8 @@ public final class ChatPlusConfig {
         }
         mentionCaseSensitive = config.getBoolean("mentions.case-sensitive", false);
         mentionMatchWithoutPrefix = config.getBoolean("mentions.match-without-prefix", false);
+        mentionHighlightEnabled = config.getBoolean("mentions.highlight.enabled", true);
+        mentionHighlightFormat = string(config.getString("mentions.highlight.format"), "&#FEE75C@{username}");
         chatFormat = readChatFormat(config);
         modeDefaults = readModeDefaults(config);
         notificationFormat = string(config.getString("notifications.format"), "&#2b98fdChatPlus &8› &7{category_label} &8› &f{message}");
@@ -69,6 +76,9 @@ public final class ChatPlusConfig {
         settingsResetMessage = string(config.getString("messages.settings-reset"), "&7Chat preferences reset.");
         mentionsOnMessage = string(config.getString("messages.mentions-on"), "&7Mentions are &#57F287enabled&7.");
         mentionsOffMessage = string(config.getString("messages.mentions-off"), "&7Mentions are &#ED4245disabled&7.");
+        clearChatBlankLines = clamp(config.getInt("clear-chat.blank-lines", 120), 20, 500);
+        clearChatBroadcastMessage = string(config.getString("clear-chat.broadcast-message"), "&7Chat was cleared by &f{sender}&7.");
+        clearChatSenderMessage = string(config.getString("clear-chat.sender-message"), "&7Cleared chat for &f{count} &7online players.");
         itemShare = readItemShare(config);
         inventoryShare = readViewShare(config, "inventory-share", "Inventory", List.of("[inventory]", "[inv]"),
                 "chatplus.inventory", "&8[&#2b98fd{player}'s Inventory&8]",
@@ -136,10 +146,13 @@ public final class ChatPlusConfig {
                 stringList(config, base + "player-hover.lines", List.of(
                         "&7Player: &f{username}",
                         "&7Group: &f{primary_group}",
-                        "&7World: &f{world}"
+                        "&7World: &f{world}",
+                        "&7HP: &f{health}/{max_health} &8| &7Food: &f{food}/20",
+                        "&7Level: &f{level} &8| &7Ping: &f{ping}ms"
                 )),
                 ChatClickAction.from(config.getString(base + "player-click.action", "suggest")),
-                string(config.getString(base + "player-click.value"), "/msg {username} ")
+                string(config.getString(base + "player-click.value"), "/msg {username} "),
+                config.getBoolean(base + "player-click.shift-click-insertion", true)
         );
     }
 
@@ -222,6 +235,10 @@ public final class ChatPlusConfig {
         return value == null ? fallback : value;
     }
 
+    private int clamp(int value, int minimum, int maximum) {
+        return Math.max(minimum, Math.min(maximum, value));
+    }
+
     public boolean modeAllows(ChatMode mode, ChatCategory category) {
         return modeDefaults.getOrDefault(mode, EnumSet.noneOf(ChatCategory.class)).contains(category);
     }
@@ -257,6 +274,14 @@ public final class ChatPlusConfig {
 
     public boolean mentionMatchWithoutPrefix() {
         return mentionMatchWithoutPrefix;
+    }
+
+    public boolean mentionHighlightEnabled() {
+        return mentionHighlightEnabled;
+    }
+
+    public String mentionHighlightFormat() {
+        return mentionHighlightFormat;
     }
 
     public ChatFormatSettings chatFormat() {
@@ -301,6 +326,18 @@ public final class ChatPlusConfig {
 
     public String mentionsOffMessage() {
         return mentionsOffMessage;
+    }
+
+    public int clearChatBlankLines() {
+        return clearChatBlankLines;
+    }
+
+    public String clearChatBroadcastMessage() {
+        return clearChatBroadcastMessage;
+    }
+
+    public String clearChatSenderMessage() {
+        return clearChatSenderMessage;
     }
 
     public Map<ChatMode, EnumSet<ChatCategory>> modeDefaults() {
@@ -388,7 +425,8 @@ public final class ChatPlusConfig {
             boolean playerHoverEnabled,
             List<String> playerHoverLines,
             ChatClickAction playerClickAction,
-            String playerClickValue
+            String playerClickValue,
+            boolean playerShiftClickInsertion
     ) {
     }
 

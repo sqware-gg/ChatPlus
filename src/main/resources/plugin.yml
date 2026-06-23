@@ -1,7 +1,7 @@
 name: ChatPlus
 version: 0.1.0
 main: dev.chatplus.ChatPlusPlugin
-api-version: '26.1.2'
+api-version: '26.2'
 author: SQWARE / Conflict
 website: https://sqware.gg
 description: Player chat focus modes and categorized notifications for Paper servers.
@@ -27,6 +27,9 @@ commands:
     aliases:
       - cpa
       - chatplusadmin
+  clearchat:
+    description: Clear visible chat for online players.
+    usage: /clearchat
   chatplusview:
     description: Opens a shared ChatPlus inventory snapshot.
     usage: /chatplusview <id>
@@ -39,11 +42,15 @@ permissions:
     default: op
     children:
       chatplus.notify: true
+      chatplus.clearchat: true
   chatplus.bypass:
     description: Allows a sender's regular chat to bypass recipient filters.
     default: op
   chatplus.notify:
     description: Allows sending categorized ChatPlus notifications.
+    default: op
+  chatplus.clearchat:
+    description: Allows clearing visible chat for online players.
     default: op
   chatplus.item:
     description: Allows sharing the main hand item in chat with [item].
